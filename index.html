@@ -5,13 +5,32 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Balıkçı Bekir</title>
 <style>
-body{margin:0;overflow:hidden;font-family:sans-serif}
-#story{position:fixed;left:0;right:0;bottom:0;padding:14px;background:#000a;color:#fff;font-size:18px}
-#hud{position:fixed;top:10px;left:10px;color:#fff;background:#0008;padding:8px;border-radius:6px}
+body{margin:0;overflow:hidden;font-family:sans-serif;touch-action:none}
+#story{position:fixed;left:0;right:0;bottom:0;padding:14px;background:#000a;color:#fff;font-size:18px;line-height:1.4;z-index:4;pointer-events:none}
+#hud{position:fixed;top:10px;left:10px;color:#fff;background:#0009;padding:9px 12px;border-radius:8px;z-index:4;font-size:14px}
+#touch-controls{position:fixed;inset:auto 0 82px 0;display:flex;justify-content:space-between;align-items:end;padding:0 18px;z-index:5;pointer-events:none;user-select:none}
+.control-cluster{display:grid;gap:9px;pointer-events:auto}
+#steering{grid-template-columns:repeat(2,58px)}
+#throttle{grid-template-columns:1fr;justify-items:center}
+.touch-btn{width:58px;height:58px;border:1px solid #ffffff88;border-radius:18px;background:#102b46bb;color:white;font-size:25px;font-weight:700;box-shadow:0 3px 12px #0005;backdrop-filter:blur(5px);touch-action:none}
+.touch-btn:active,.touch-btn.pressed{background:#2585bddd;transform:scale(.96)}
+#throttle .touch-btn{width:66px;height:66px;border-radius:50%}
+@media (min-width:900px) and (hover:hover){#touch-controls{opacity:.58}}
+@media (max-width:520px){#story{font-size:14px;padding:10px}#hud{font-size:12px;max-width:calc(100vw - 40px)}#touch-controls{bottom:94px;padding:0 12px}.touch-btn{width:52px;height:52px}#steering{grid-template-columns:repeat(2,52px)}#throttle .touch-btn{width:58px;height:58px}}
 </style>
 </head>
 <body>
 <div id="hud">Harita parçası: <span id="p">0</span>/3 · W/S veya ↑/↓ ileri-geri, A/D veya ←/→ dön</div>
+<div id="touch-controls" aria-label="Dokunmatik tekne kontrolleri">
+  <div class="control-cluster" id="steering">
+    <button class="touch-btn" data-key="a" aria-label="Sola dön">◀</button>
+    <button class="touch-btn" data-key="d" aria-label="Sağa dön">▶</button>
+  </div>
+  <div class="control-cluster" id="throttle">
+    <button class="touch-btn" data-key="w" aria-label="İleri git">▲</button>
+    <button class="touch-btn" data-key="s" aria-label="Geri git">▼</button>
+  </div>
+</div>
 <div id="story"></div>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
@@ -231,8 +250,18 @@ setTimeout(()=>{if(!found)story.textContent=lines[1]},6000);
 
 // ---------- KONTROL ----------
 const keys={};
-addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();keys[k]=true;});
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+// Dokunmatik kontroller: basılı tutulduğu sürece aynı klavye girdilerini üretir.
+document.querySelectorAll('.touch-btn').forEach(btn=>{
+  const key=btn.dataset.key;
+  const release=()=>{keys[key]=false;btn.classList.remove('pressed');};
+  btn.addEventListener('pointerdown',e=>{e.preventDefault();keys[key]=true;btn.classList.add('pressed');btn.setPointerCapture(e.pointerId);});
+  btn.addEventListener('pointerup',release);
+  btn.addEventListener('pointercancel',release);
+  btn.addEventListener('lostpointercapture',release);
+});
+addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);document.querySelectorAll('.touch-btn').forEach(b=>b.classList.remove('pressed'));});
 const K=(a,b)=>keys[a]||keys[b];
 const blocked=(x,z)=>z>2||Math.abs(x)>400||z<-400||islands.some(i=>hAt(i,x,z)>0);
 let speed=0;
