@@ -2,6 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Balıkçı Bekir</title>
 <style>
 body{margin:0;overflow:hidden;font-family:sans-serif}
@@ -10,89 +11,210 @@ body{margin:0;overflow:hidden;font-family:sans-serif}
 </style>
 </head>
 <body>
-<div id="hud">Harita parçası: <span id="p">0</span>/3 · W/S ileri-geri, A/D dön</div>
+<div id="hud">Harita parçası: <span id="p">0</span>/3 · W/S veya ↑/↓ ileri-geri, A/D veya ←/→ dön</div>
 <div id="story"></div>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
 const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x87b7d8);
-scene.fog=new THREE.Fog(0x87b7d8,60,300);
-const cam=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,0.1,600);
+scene.background=new THREE.Color(0x9cc8e8);
+scene.fog=new THREE.Fog(0x9cc8e8,80,380);
+const cam=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,0.1,700);
 const r=new THREE.WebGLRenderer({antialias:true});
 r.setSize(innerWidth,innerHeight);
+r.setPixelRatio(Math.min(devicePixelRatio,2));
 document.body.appendChild(r.domElement);
-scene.add(new THREE.HemisphereLight(0xffffff,0x335566,1.1));
-const sun=new THREE.DirectionalLight(0xfff2cc,1);sun.position.set(50,80,30);scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xffffff,0x446677,1.0));
+const sun=new THREE.DirectionalLight(0xfff0c8,1.3);sun.position.set(80,100,40);scene.add(sun);
+const M=(c,o={})=>new THREE.MeshPhongMaterial({color:c,flatShading:true,...o});
 
-const sea=new THREE.Mesh(new THREE.PlaneGeometry(1000,1000,60,60),new THREE.MeshPhongMaterial({color:0x1b5e8c,flatShading:true}));
-sea.rotation.x=-Math.PI/2;scene.add(sea);
-
-const boat=new THREE.Group();
-const hull=new THREE.Mesh(new THREE.BoxGeometry(2,0.8,5),new THREE.MeshPhongMaterial({color:0xb5532a}));
-const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.4,1,1.5),new THREE.MeshPhongMaterial({color:0xeeeeee}));
-cabin.position.set(0,0.9,-0.5);
-boat.add(hull,cabin);scene.add(boat);
-
-const dock=new THREE.Mesh(new THREE.BoxGeometry(6,0.4,20),new THREE.MeshPhongMaterial({color:0x7a5230}));
-dock.position.set(0,0.2,15);scene.add(dock);
-
-const island=new THREE.Mesh(new THREE.ConeGeometry(30,14,12),new THREE.MeshPhongMaterial({color:0x3f7d3a,flatShading:true}));
-island.position.set(0,2,-160);scene.add(island);
-for(let i=0;i<25;i++){
-  const t=new THREE.Group();
-  const k=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.4,3),new THREE.MeshPhongMaterial({color:0x5a3b1e}));
-  const y=new THREE.Mesh(new THREE.ConeGeometry(1.8,4,6),new THREE.MeshPhongMaterial({color:0x1f5a2a}));
-  k.position.y=1.5;y.position.y=5;t.add(k,y);
-  const a=Math.random()*6.28,d=Math.random()*18;
-  t.position.set(Math.cos(a)*d,6,-160+Math.sin(a)*d);scene.add(t);
+// ---------- DENİZ ----------
+const W=(x,y,t)=>1.1*Math.sin(x*0.05+t*0.9)+0.8*Math.sin(y*0.07+t*1.1)+0.5*Math.sin((x+y)*0.11+t*1.7)+0.25*Math.sin((x-y)*0.23+t*2.3);
+const seaGeo=new THREE.PlaneGeometry(900,900,110,110);seaGeo.rotateX(-Math.PI/2);
+seaGeo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(seaGeo.attributes.position.count*3),3));
+const sea=new THREE.Mesh(seaGeo,new THREE.MeshPhongMaterial({vertexColors:true,flatShading:true,shininess:60}));
+scene.add(sea);
+const deep=new THREE.Color(0x0a3552),shallow=new THREE.Color(0x2aa3b8),white=new THREE.Color(0xffffff),tmp=new THREE.Color();
+function updateSea(t){
+  const p=seaGeo.attributes.position,c=seaGeo.attributes.color;
+  for(let i=0;i<p.count;i++){
+    const h=W(p.getX(i),p.getZ(i),t);
+    p.setY(i,h);
+    tmp.copy(deep).lerp(shallow,(h+2.65)/5.3);
+    if(h>1.6)tmp.lerp(white,Math.min((h-1.6)/0.9,1));
+    c.setXYZ(i,tmp.r,tmp.g,tmp.b);
+  }
+  p.needsUpdate=true;c.needsUpdate=true;
 }
 
-const chests=[[-40,-60],[50,-100],[0,-135]].map(([x,z])=>{
-  const c=new THREE.Mesh(new THREE.BoxGeometry(1.5,1,1),new THREE.MeshPhongMaterial({color:0xffcc33}));
-  c.position.set(x,0.6,z);scene.add(c);return c;
+// ---------- TEKNE ----------
+const boat=new THREE.Group();
+const sh=new THREE.Shape();
+sh.moveTo(0,3.8);
+sh.bezierCurveTo(0.6,2.6,1.2,1.2,1.2,0);
+sh.lineTo(1.0,-2.6);sh.lineTo(-1.0,-2.6);sh.lineTo(-1.2,0);
+sh.bezierCurveTo(-1.2,1.2,-0.6,2.6,0,3.8);
+const hg=new THREE.ExtrudeGeometry(sh,{depth:1,bevelEnabled:false});
+function part(sx,sy,sz,y,col){const m=new THREE.Mesh(hg,M(col));m.rotation.x=-Math.PI/2;m.scale.set(sx,sy,sz);m.position.y=y;return m}
+boat.add(part(1,1,1,-0.4,0x1f5fa8));
+boat.add(part(1.02,1.01,0.14,0.42,0xffffff));
+boat.add(part(0.92,0.94,0.05,0.6,0xc79a5b));
+function box(w,h,d,x,y,z,col){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(col));m.position.set(x,y,z);boat.add(m);return m}
+box(1.7,1.4,1.8,0,1.3,1.2,0xf2f2f2);
+box(1.74,0.4,1.1,0,1.55,1.15,0x16324f);
+box(2.0,0.15,2.1,0,2.05,1.2,0xc0392b);
+const ch=new THREE.Mesh(new THREE.CylinderGeometry(0.13,0.16,0.9),M(0x222222));ch.position.set(0.45,2.6,1.6);boat.add(ch);
+box(0.34,0.12,0.34,0.45,3.05,1.6,0xc0392b);
+const mast=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.08,3.4),M(0x6b4a2b));mast.position.set(0,2.2,-1.3);boat.add(mast);
+box(1.4,0.07,0.07,0,2.8,-1.3,0x6b4a2b);
+box(0.9,0.55,0.03,0.5,3.6,-1.3,0xd62828);
+box(0.18,1.3,0.25,0,0.7,-3.6,0xb5532a).rotation.x=-0.45;
+box(0.6,0.4,0.6,-0.5,0.85,-0.2,0xe67e22);
+box(0.6,0.4,0.6,0.4,0.85,-0.6,0x2e8b57);
+const lamp=new THREE.Mesh(new THREE.SphereGeometry(0.14),new THREE.MeshBasicMaterial({color:0xffe066}));lamp.position.set(0,3.0,-1.3);boat.add(lamp);
+boat.rotation.order='YXZ';
+boat.position.set(0,0,-4);scene.add(boat);
+
+// ---------- ADALAR ----------
+const islands=[{x:0,z:-170,R:35,H:14},{x:80,z:-60,R:18,H:8},{x:-110,z:-80,R:20,H:9}];
+const hAt=(i,x,z)=>{const dx=x-i.x,dz=z-i.z;return i.H*Math.exp(-(dx*dx+dz*dz)/(i.R*i.R))*(1+0.2*Math.sin(dx*0.3)*Math.cos(dz*0.25))-1.5};
+const sand=new THREE.Color(0xd9c48a),grass=new THREE.Color(0x4f8f3a),dark=new THREE.Color(0x2f6a2c),rock=new THREE.Color(0x8a8a86);
+islands.forEach(isl=>{
+  const g=new THREE.PlaneGeometry(isl.R*4,isl.R*4,70,70);g.rotateX(-Math.PI/2);
+  const p=g.attributes.position,col=new Float32Array(p.count*3);
+  for(let i=0;i<p.count;i++){
+    const h=hAt(isl,p.getX(i)+isl.x,p.getZ(i)+isl.z);
+    p.setY(i,h);
+    tmp.copy(h<0.5?sand:h<4?grass:h<8?dark:rock);
+    col.set([tmp.r,tmp.g,tmp.b],i*3);
+  }
+  g.setAttribute('color',new THREE.BufferAttribute(col,3));
+  const m=new THREE.Mesh(g,new THREE.MeshPhongMaterial({vertexColors:true,flatShading:true}));
+  m.position.set(isl.x,0,isl.z);scene.add(m);
+  const n=Math.floor(isl.R*1.8);
+  for(let k=0;k<n*3&&n>0;k++){
+    const x=(Math.random()-0.5)*isl.R*3,z=(Math.random()-0.5)*isl.R*3;
+    const h=hAt(isl,x+isl.x,z+isl.z);
+    if(h<1||h>9)continue;
+    const t=new THREE.Group(),s=0.8+Math.random()*0.8;
+    const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.25,0.4,2.4),M(0x5a3b1e));tr.position.y=1.2;
+    const a=new THREE.Mesh(new THREE.ConeGeometry(1.8,3.2,7),M(0x1f6a2e));a.position.y=3.6;
+    const b=new THREE.Mesh(new THREE.ConeGeometry(1.3,2.6,7),M(0x2a7d38));b.position.y=5.2;
+    t.add(tr,a,b);t.scale.setScalar(s);t.position.set(x+isl.x,h-0.2,z+isl.z);scene.add(t);
+  }
+  for(let k=0;k<12;k++){
+    const x=(Math.random()-0.5)*isl.R*2.4,z=(Math.random()-0.5)*isl.R*2.4,h=hAt(isl,x+isl.x,z+isl.z);
+    if(h<0.2)continue;
+    const rk=new THREE.Mesh(new THREE.DodecahedronGeometry(0.6+Math.random()),M(0x777777));
+    rk.position.set(x+isl.x,h,z+isl.z);scene.add(rk);
+  }
 });
 
+// ---------- KASABA ----------
+const land=new THREE.Mesh(new THREE.BoxGeometry(500,3,60),M(0x5b8c3e));land.position.set(0,0,55);scene.add(land);
+for(let i=0;i<8;i++){
+  const h=new THREE.Group(),c=[0xf4e3c1,0xe8c9a0,0xd9e4ec,0xf2d7d5][i%4];
+  const b=new THREE.Mesh(new THREE.BoxGeometry(5,3.5,5),M(c));b.position.y=1.75;
+  const rf=new THREE.Mesh(new THREE.ConeGeometry(4.2,2.2,4),M(0xb5432a));rf.position.y=4.6;rf.rotation.y=Math.PI/4;
+  h.add(b,rf);h.position.set(-45+i*13+Math.random()*3,1.5,35+Math.random()*30);scene.add(h);
+}
+for(let i=0;i<7;i++){
+  const hill=new THREE.Mesh(new THREE.ConeGeometry(30+Math.random()*20,40+Math.random()*30,8),M(0x2f6a2c));
+  hill.position.set(-150+i*50,10,115);scene.add(hill);
+}
+const dock=new THREE.Mesh(new THREE.BoxGeometry(6,0.4,22),M(0x7a5230));dock.position.set(0,0.6,14);scene.add(dock);
+
+// ---------- BULUTLAR ----------
+const clouds=[];
+for(let i=0;i<16;i++){
+  const c=new THREE.Group();
+  for(let k=0;k<4;k++){const s=new THREE.Mesh(new THREE.SphereGeometry(6+Math.random()*5,8,6),new THREE.MeshBasicMaterial({color:0xffffff,fog:false}));s.position.set(k*9,Math.random()*3,Math.random()*5);s.scale.y=0.55;c.add(s)}
+  c.position.set((Math.random()-0.5)*600,70+Math.random()*30,-Math.random()*400);scene.add(c);clouds.push(c);
+}
+
+// ---------- SANDIKLAR ----------
+const chests=[[-40,-50],[55,-110],[-70,-130]].map(([x,z])=>{
+  const g=new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(1.8,1.1,1.2),M(0x8b5a2b)));
+  const l=new THREE.Mesh(new THREE.BoxGeometry(1.9,0.3,1.3),M(0xffcc33));l.position.y=0.7;g.add(l);
+  g.position.set(x,0.6,z);scene.add(g);return g;
+});
+
+// ---------- İZ KÖPÜĞÜ ----------
+const wake=[];
+for(let i=0;i<26;i++){
+  const m=new THREE.Mesh(new THREE.CircleGeometry(0.55,10).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false}));
+  m.life=0;scene.add(m);wake.push(m);
+}
+let wakeT=0;
+
+// ---------- HİKAYE ----------
 const story=document.getElementById('story'),pEl=document.getElementById('p');
-let found=0;
+let found=0,won=false;
 const lines=[
  "Sabah erken. Bekir ağını çekerken eski bir sandık takılıyor. İçinde yırtık bir harita var...",
- "Haritanın üç parçası denizde sandıklara saklanmış. Sarı sandıkları bul!",
+ "Haritanın üç parçası denizde sandıklara saklanmış. Altın renkli sandıkları bul!",
  "İlk parça bulundu. Harita fırtınalı bir adayı işaret ediyor.",
- "İkinci parça da bende. Biri beni izliyor gibi...",
- "Üç parça tamam! Ada tam karşıda. Hazine seni bekliyor."
+ "İkinci parça da bende. Sanki biri beni izliyor...",
+ "Üç parça tamam! Büyük ada tam karşıda, hazine seni bekliyor."
 ];
 story.textContent=lines[0];
 setTimeout(()=>{if(!found)story.textContent=lines[1]},6000);
 
+// ---------- KONTROL ----------
 const keys={};
 addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const K=(a,b)=>keys[a]||keys[b];
+const blocked=(x,z)=>z>2||Math.abs(x)>400||z<-400||islands.some(i=>hAt(i,x,z)>0);
 let speed=0;
 const clock=new THREE.Clock();
+const camPos=new THREE.Vector3();
+
 function loop(){
-  const dt=clock.getDelta(),t=clock.elapsedTime;
-  if(keys.w)speed=Math.min(speed+dt*10,14);
-  else if(keys.s)speed=Math.max(speed-dt*10,-4);
-  else speed*=0.98;
-  if(keys.a)boat.rotation.y+=dt*1.2;
-  if(keys.d)boat.rotation.y-=dt*1.2;
-  boat.position.x-=Math.sin(boat.rotation.y)*speed*dt;
-  boat.position.z-=Math.cos(boat.rotation.y)*speed*dt;
-  boat.position.y=Math.sin(t*2)*0.15;
-  boat.rotation.z=Math.sin(t*1.5)*0.04;
+  const dt=Math.min(clock.getDelta(),0.05),t=clock.elapsedTime;
+  updateSea(t);
+  if(K('w','arrowup'))speed=Math.min(speed+dt*8,14);
+  else if(K('s','arrowdown'))speed=Math.max(speed-dt*8,-4);
+  else speed*=0.985;
+  const turn=Math.min(Math.abs(speed)/6,1);
+  if(K('a','arrowleft'))boat.rotation.y+=dt*1.1*turn;
+  if(K('d','arrowright'))boat.rotation.y-=dt*1.1*turn;
+  const ox=boat.position.x,oz=boat.position.z,ry=boat.rotation.y;
+  boat.position.x-=Math.sin(ry)*speed*dt;
+  boat.position.z-=Math.cos(ry)*speed*dt;
+  if(blocked(boat.position.x,boat.position.z)){boat.position.x=ox;boat.position.z=oz;speed*=-0.3}
+  const bx=boat.position.x,bz=boat.position.z;
+  boat.position.y=W(bx,bz,t)*0.8;
+  const fx=bx-Math.sin(ry)*3,fz=bz-Math.cos(ry)*3,rx=bx+Math.sin(ry)*3,rz=bz+Math.cos(ry)*3;
+  boat.rotation.x=(W(fx,fz,t)-W(rx,rz,t))*0.07;
+  boat.rotation.z=Math.sin(t*1.4)*0.05+(W(bx+Math.cos(ry)*1.5,bz-Math.sin(ry)*1.5,t)-W(bx-Math.cos(ry)*1.5,bz+Math.sin(ry)*1.5,t))*0.05;
+  // iz
+  wakeT-=dt;
+  if(wakeT<=0&&Math.abs(speed)>2){
+    wakeT=0.07;
+    const w=wake.find(m=>m.life<=0);
+    if(w){w.life=1;w.position.set(bx+Math.sin(ry)*3,0,bz+Math.cos(ry)*3)}
+  }
+  wake.forEach(w=>{if(w.life>0){w.life-=dt*0.6;w.material.opacity=Math.max(w.life,0)*0.7;w.scale.setScalar(1+(1-w.life)*4);w.position.y=W(w.position.x,w.position.z,t)+0.2}});
+  // sandıklar
   chests.forEach(c=>{
-    if(c.visible){
-      c.rotation.y+=dt;
-      if(c.position.distanceTo(boat.position)<4){c.visible=false;found++;pEl.textContent=found;story.textContent=lines[found+1];}
-    }
+    if(!c.visible)return;
+    c.rotation.y+=dt;c.position.y=W(c.position.x,c.position.z,t)+0.8;
+    if(c.position.distanceTo(boat.position)<4.5){c.visible=false;found++;pEl.textContent=found;story.textContent=lines[found+1]}
   });
-  const back=new THREE.Vector3(Math.sin(boat.rotation.y)*12,6,Math.cos(boat.rotation.y)*12);
-  cam.position.copy(boat.position).add(back);
-  cam.lookAt(boat.position.x,2,boat.position.z);
+  if(found===3&&!won&&Math.hypot(bx-islands[0].x,bz-islands[0].z)<60){
+    won=true;story.textContent="Adaya vardın Bekir! Kıyıda eski bir mağara girişi görünüyor... (devamı bir sonraki bölümde)";
+  }
+  clouds.forEach(c=>{c.position.x+=dt*2;if(c.position.x>350)c.position.x=-350});
+  const target=new THREE.Vector3(bx+Math.sin(ry)*13,Math.max(boat.position.y,0)+6.5,bz+Math.cos(ry)*13);
+  camPos.lerp(target,Math.min(dt*4,1));
+  cam.position.copy(camPos);
+  cam.lookAt(bx,boat.position.y+2,bz);
   r.render(scene,cam);
   requestAnimationFrame(loop);
 }
+camPos.set(0,7,10);
 loop();
 addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();r.setSize(innerWidth,innerHeight)});
 </script>
